@@ -29,7 +29,6 @@ function renderMainContent() {
     sec.id = baseAnchor;
 
     const h2 = document.createElement("h2");
-    h2.id = baseAnchor;
     h2.innerHTML = section.title;
     sec.appendChild(h2);
 

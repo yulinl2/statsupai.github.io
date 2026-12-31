@@ -7,6 +7,12 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
 
+  // The initial fragment belongs to this load, not to a subsequent navigation.
+  const initialHash = location.hash;
+  let fragmentChanged = false;
+  const noticeHashChange = () => { fragmentChanged = true; };
+  window.addEventListener('hashchange', noticeHashChange);
+
   function getTwoDigitMonth(dateStr) {
     if (!dateStr) return null;
 
@@ -147,13 +153,19 @@ document.addEventListener("DOMContentLoaded", () => {
             container.appendChild(div);
         }
         });
-        // onComplete(); // trigger scroll here
+        return { containerId, ok: true };
       })
       .catch(err => {
           // --------------------------- JS: Error Handling --------------------------- 
-          const container = document.getElementById('zotero-list');
-          container.innerHTML = `<p style="color: red;">Error loading Zotero items.</p>`;
+          const container = document.getElementById(containerId);
+          if (container) {
+            const message = document.createElement('p');
+            message.style.color = 'red';
+            message.textContent = 'Error loading Zotero items.';
+            container.appendChild(message);
+          }
           console.error(err);
+          return { containerId, ok: false };
       });
   };
 
@@ -164,19 +176,24 @@ document.addEventListener("DOMContentLoaded", () => {
     Object.entries(collections).map(([containerId, collectionID]) =>
       loadZoteroCollection(containerId, collectionID)
     )
-  ).then(() => {
-    // Optional scroll fix
-    const hash = decodeURIComponent(location.hash);
-    if (hash && document.querySelector(hash)) {
-      // Force browser to jump to anchor after layout
+  ).then(results => {
+    // A settled batch is not a successful batch or a visibility receipt.
+    document.dispatchEvent(new CustomEvent('zotero:collections-settled', {
+      detail: { results }
+    }));
+    requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          const target = document.querySelector(hash);
-          if (!target) return;
-          location.hash = '';        // temporarily clear
-          location.hash = hash;      // re-trigger native scroll
-        });
+        window.removeEventListener('hashchange', noticeHashChange);
+        if (fragmentChanged || location.hash !== initialHash || !initialHash) return;
+        let id;
+        try { id = decodeURIComponent(initialHash.slice(1)); }
+        catch { return; }
+        const target = document.getElementById(id);
+        if (!target?.isConnected) return;
+        // Keep the URL/history intact; the attempt is not proof of visibility.
+        target.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+        document.dispatchEvent(new CustomEvent('zotero:anchor-attempt'));
       });
-    }
+    });
   });
 });
